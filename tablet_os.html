@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Learning Hub</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f2f8f4;--card:#fff;--ink:#0d2b1b;--soft:#597566;--main:#127a43;--on:#fff;--tint:#dff3e6}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#08150e;--card:#12251a;--ink:#eafaf0;--soft:#97b9a5;--main:#5ee095;--on:#06210f;--tint:#1b3a28}}
+*{box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:18px/1.4 Outfit,system-ui,sans-serif}
+main{max-width:640px;margin:auto}header{background:linear-gradient(135deg,#0e5c34,#1b9a58);color:#fff;border-radius:32px;padding:32px 24px}h1{margin:0;font-size:2.2rem;font-weight:800}
+.card{background:var(--card);border-radius:28px;padding:20px;margin:16px 0;box-shadow:0 8px 24px #0d2b1b14;font-weight:600}
+input,select,button{font:inherit;width:100%;border:0;border-radius:18px;padding:15px 18px;margin:6px 0;background:var(--bg);color:var(--ink)}
+p{color:var(--soft)}button{background:var(--main);color:var(--on);font-weight:800;cursor:pointer}button:disabled{opacity:.5}
+.card>button{background:var(--tint);color:var(--ink);margin-top:14px}#send button{background:var(--main);color:var(--on)}
+input[type=file]{border:2px dashed var(--main)}img{display:block;width:100%;border-radius:20px;margin-top:14px}
+.card{font-size:1.4rem}.card>button{background:var(--main);color:var(--on);font-size:1.3rem}
+</style></head><body><main><header><h1>My Learning Hub</h1></header>
+<div id="full"></div>
+<p id="msg"></p><div id="list"></div></main><script>
+// Setup is typed into the app and saved on this device
+function read(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }
+const DB = read("hubDB"), CODE = read("hubCODE");
+function setup() {
+  const box = document.createElement("div");
+  box.className = "card";
+  const db = document.createElement("input"), code = document.createElement("input"), b = document.createElement("button"), note = document.createElement("p");
+  db.placeholder = "Database address (https://...)"; db.value = DB;
+  code.placeholder = "Secret code (12+ letters or numbers)"; code.value = CODE;
+  b.textContent = "Save and connect";
+  b.onclick = () => {
+    const d = db.value.trim().replace(/\/+$/, ""), c = code.value.trim();
+    if (!/^https:\/\/[^/ ]+$/.test(d) || !/^[A-Za-z0-9]{12,}$/.test(c)) { note.textContent = "Check the address and code."; return; }
+    try { localStorage.setItem("hubDB", d); localStorage.setItem("hubCODE", c); location.reload(); }
+    catch (e) { note.textContent = "This browser cannot save the setup."; }
+  };
+  box.append(db, code, b, note);
+  document.querySelector("header").after(box);
+}
+
+const home = DB + "/families/" + CODE;
+const $ = id => document.getElementById(id);
+const pics = {};
+async function call(path, method, body) {
+  const r = await fetch(home + path + ".json", {method, body: body && JSON.stringify(body)});
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+async function load() {
+  try {
+    const tasks = Object.entries(await call("/tasks", "GET") || {});
+    for (const [, t] of tasks) if (t.img && !pics[t.img]) pics[t.img] = await call("/images/" + t.img, "GET");
+    $("list").textContent = "";
+    for (const [id, t] of tasks.reverse()) {
+      const card = document.createElement("div");
+      card.className = "card";
+      card.textContent = (t.done ? "✅ " : "⬜ ") + t.text + " (" + t.kind + ") ";
+      extra(card, id, t);
+      if (t.img && pics[t.img]) {
+        const i = document.createElement("img");
+        i.src = pics[t.img]; i.alt = "Picture for " + t.text;
+        card.append(i);
+      }
+      $("list").append(card);
+    }
+    $("msg").textContent = "";
+  } catch (e) { $("msg").textContent = "Cannot connect. Check internet, DB and CODE.";  if (!document.getElementById("fix")) { const f = document.createElement("button"); f.id = "fix"; f.textContent = "Change setup"; f.onclick = () => { f.remove(); setup(); }; $("msg").after(f); } }
+}
+function button(label, run) {
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.onclick = async () => {
+    b.disabled = true;
+    try { await run(); await load(); } catch (e) { $("msg").textContent = "Not saved. Try again."; }
+    b.disabled = false;
+  };
+  return b;
+}
+function extra(card, id, t) {
+  if (!t.done) card.append(button("I did it", () => call("/tasks/" + id, "PATCH", {done: true})));
+}
+$("full").append(button("Full screen", () => document.documentElement.requestFullscreen()));
+if (DB && CODE) { load(); setInterval(load, 10000); } else setup();
+</script></body></html>
